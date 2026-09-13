@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Download, Copy, ArrowLeft, ChevronDown, Check, FileText } from "lucide-react";
@@ -7,32 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
 import { cn } from "../lib/utils";
 
-// Mock data generation based on target length
-const generateMockData = (fileName, targetLength) => {
-  const pages = Math.floor(Math.random() * 5) + 3; // 3 to 7 pages
-  
-  const pageSummaries = Array.from({ length: pages }).map((_, i) => ({
-    page: i + 1,
-    summary: `This is a generated summary for page ${i + 1}. It covers the key arguments, data points, and context found in this section of the document. The text extraction successfully parsed the content despite complex formatting.`
-  }));
 
-  let overallGist = "The document provides a comprehensive overview of the subject matter, detailing specific operational metrics and strategic goals. It concludes with actionable recommendations for future growth and risk mitigation strategies.";
-  
-  if (targetLength === 'short' || targetLength < 100) {
-    overallGist = "A brief report on operational metrics and strategic goals with future recommendations.";
-  } else if (targetLength === 'long' || targetLength > 200) {
-    overallGist = "This extensive report outlines the foundational operational metrics, detailing performance across multiple quarters. It highlights significant strategic achievements, potential areas for improvement, and provides a deep dive into financial health. The document concludes with a robust set of actionable recommendations aimed at future growth, market expansion, and comprehensive risk mitigation strategies for the upcoming fiscal year.";
-  }
-
-  return {
-    documentId: 42,
-    fileName,
-    pageCount: pages,
-    status: "completed",
-    overallGist,
-    pageSummaries
-  };
-};
 
 export default function Results() {
   const { documentId } = useParams();
@@ -40,9 +15,40 @@ export default function Results() {
   const location = useLocation();
   const documentState = location.state || { fileName: "Document.pdf", targetLength: "medium" };
   
-  const [data] = useState(() => generateMockData(documentState.fileName, documentState.targetLength));
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const [expandedPages, setExpandedPages] = useState({});
+
+  useEffect(() => {
+    const fetchResults = async () => {
+      try {
+        const response = await fetch(`/api/documents/${documentId}/summary`);
+        const result = await response.json();
+        
+        if (!response.ok) {
+          throw new Error(result.error || 'Failed to fetch summary');
+        }
+        
+        // Map the backend structure to our frontend state structure
+        setData({
+          documentId: result.document_id,
+          fileName: documentState.fileName,
+          pageCount: result.page_count,
+          status: result.status,
+          overallGist: result.overall_summary,
+          pageSummaries: result.page_summaries
+        });
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchResults();
+  }, [documentId, documentState.fileName]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(data.overallGist);
@@ -70,6 +76,26 @@ export default function Results() {
         animate={{ opacity: 1, y: 0 }}
         className="w-full"
       >
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-20">
+            <div className="w-12 h-12 rounded-full border-4 border-primary border-t-transparent animate-spin mb-4" />
+            <p className="text-muted-foreground">Loading summaries...</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <div className="w-16 h-16 bg-destructive/10 text-destructive rounded-full flex items-center justify-center mb-4">
+              <FileText className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl font-bold mb-2">Error Loading Results</h2>
+            <p className="text-muted-foreground mb-6">{error}</p>
+            <Button onClick={() => navigate("/")}>Go Back to Home</Button>
+          </div>
+        )}
+
+        {data && (
+          <>
         <div className="flex items-center justify-between mb-8">
           <Button variant="ghost" onClick={() => navigate("/")} className="gap-2 text-muted-foreground hover:text-foreground">
             <ArrowLeft className="w-4 h-4" />
@@ -181,6 +207,8 @@ export default function Results() {
             </div>
           </div>
         </div>
+        </>
+        )}
       </motion.div>
     </div>
   );

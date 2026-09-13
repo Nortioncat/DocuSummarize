@@ -23,32 +23,52 @@ export default function Processing() {
   const [progressValue, setProgressValue] = useState(0);
 
   useEffect(() => {
-    // Simulate processing pipeline
-    let currentProgress = 0;
-    const interval = setInterval(() => {
-      currentProgress += Math.random() * 8 + 2; // Add 2-10% progress
-      
-      if (currentProgress >= 100) {
-        currentProgress = 100;
-        clearInterval(interval);
+    let isMounted = true;
+    
+    const pollJobStatus = async () => {
+      try {
+        const response = await fetch(`/api/jobs/${jobId}`);
+        const data = await response.json();
         
-        // Final transition to results
-        setTimeout(() => {
-          navigate(`/results/${jobId}`, { state: documentState });
-        }, 1000);
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to fetch job status');
+        }
+        
+        if (!isMounted) return;
+        
+        setProgressValue(data.progress || 0);
+        
+        // Update step based on backend current_step text or progress
+        if (data.status === 'failed') {
+          console.error("Job failed:", data.error);
+          alert(`Processing failed: ${data.error}`);
+          navigate('/');
+          return;
+        }
+        
+        if (data.progress < 20) setCurrentStepIndex(0);
+        else if (data.progress < 50) setCurrentStepIndex(1);
+        else if (data.progress < 85) setCurrentStepIndex(2);
+        else setCurrentStepIndex(3);
+        
+        if (data.status === 'completed') {
+          setProgressValue(100);
+          setTimeout(() => {
+            navigate(`/results/${documentState.documentId}`, { state: documentState });
+          }, 1000);
+        } else {
+          // Poll again after 1.5 seconds
+          setTimeout(pollJobStatus, 1500);
+        }
+      } catch (err) {
+        console.error('Polling error:', err);
+        if (isMounted) setTimeout(pollJobStatus, 2000);
       }
-      
-      setProgressValue(currentProgress);
-      
-      // Update step based on progress
-      if (currentProgress < 20) setCurrentStepIndex(0);
-      else if (currentProgress < 50) setCurrentStepIndex(1);
-      else if (currentProgress < 85) setCurrentStepIndex(2);
-      else setCurrentStepIndex(3);
-      
-    }, 400); // Update every 400ms
+    };
+    
+    pollJobStatus();
 
-    return () => clearInterval(interval);
+    return () => { isMounted = false; };
   }, [jobId, navigate, documentState]);
 
   return (

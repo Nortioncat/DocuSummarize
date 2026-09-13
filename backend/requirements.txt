@@ -1,0 +1,10 @@
+Flask
+Flask-SQLAlchemy
+PyMuPDF
+transformers
+torch
+PyJWT
+Werkzeug
+pytest
+pytest-flask
+pytest-mock

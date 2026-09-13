@@ -20,6 +20,7 @@ export default function Home() {
   const [lengthMode, setLengthMode] = useState("medium");
   const [customWords, setCustomWords] = useState(120);
   const [error, setError] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
   
   const navigate = useNavigate();
 
@@ -42,21 +43,49 @@ export default function Home() {
     maxFiles: 1
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!file) {
       setError("Please upload a PDF document first.");
       return;
     }
-    // Simulate job submission and navigate to processing
-    const jobId = Math.random().toString(36).substring(7);
-    navigate(`/processing/${jobId}`, { 
-      state: { 
-        fileName: file.name, 
-        fileSize: file.size,
-        targetLength: lengthMode === 'custom' ? customWords : lengthMode 
-      } 
-    });
+    
+    setIsUploading(true);
+    setError(null);
+    
+    try {
+      const formData = new FormData();
+      formData.append('pdf', file);
+      formData.append('length_mode', lengthMode);
+      if (lengthMode === 'custom') {
+        formData.append('target_length', customWords);
+      }
+      
+      const response = await fetch('/api/documents', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      const data = await response.json();
+      
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to upload document');
+      }
+      
+      navigate(`/processing/${data.job_id}`, { 
+        state: { 
+          fileName: file.name, 
+          fileSize: file.size,
+          documentId: data.document_id,
+          targetLength: lengthMode === 'custom' ? customWords : lengthMode 
+        } 
+      });
+    } catch (err) {
+      console.error('Upload error:', err);
+      setError(err.message || 'An unexpected error occurred during upload.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
@@ -181,9 +210,9 @@ export default function Home() {
               size="lg" 
               className="w-full text-base font-semibold shadow-lg shadow-primary/25" 
               onClick={handleSubmit}
-              disabled={!file}
+              disabled={!file || isUploading}
             >
-              Start Summarizing
+              {isUploading ? 'Uploading...' : 'Start Summarizing'}
             </Button>
           </CardFooter>
         </Card>

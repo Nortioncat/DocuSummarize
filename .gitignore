@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+backend/venv/
+backend/__pycache__/
+backend/instance/
+.env
+
+# Build outputs
+dist/
+build/
+*.zip
+
+# OS Files
+.DS_Store
+Thumbs.db
